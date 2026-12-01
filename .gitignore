@@ -1,0 +1,10 @@
+/clear-stamina/运行记录/
+/替身计时器/
+/.agents/
+/AGENTS.md
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+*.log

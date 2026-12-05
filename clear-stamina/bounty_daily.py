@@ -113,8 +113,41 @@ class Bounty(Recruit):
     def wait_challenge(self, seconds=8):
         end = time.monotonic()+seconds
         previous = None
+        previous_overlay = None
+        handled = set()
+        extended = set()
         while time.monotonic() < end:
             f = self.snap()
+            notice, close = self.vision.announcement(f)
+            if notice == 'reconnect':
+                raise StopRun('丰饶挑战前出现重连提示，停止。')
+            if notice:
+                if 'notice' not in extended:
+                    end = max(end, time.monotonic()+30)
+                    extended.add('notice')
+                if close and close == previous_overlay and 'notice' not in handled:
+                    self.tap(*close, '关闭丰饶挑战前的游戏公告')
+                    handled.add('notice')
+                previous_overlay = close
+                previous = None
+                time.sleep(.25)
+                continue
+            claim = (self.vision.find(f, 'boot_login_reward_claim', (520, 550, 240, 110), .88)
+                     if self.vision.find(f, 'boot_login_reward_title', (45, 0, 430, 145), .88)
+                     else None)
+            if claim:
+                if 'login' not in extended:
+                    end = max(end, time.monotonic()+20)
+                    extended.add('login')
+                point = claim[1:]
+                if point == previous_overlay and 'login' not in handled:
+                    self.tap(*point, '领取丰饶挑战前的登录奖励')
+                    handled.add('login')
+                previous_overlay = point
+                previous = None
+                time.sleep(.25)
+                continue
+            previous_overlay = None
             button = None
             if (self.page(f) == 'menu'
                     and self.find(f, 'remaining', (500, 525, 300, 80))):
@@ -125,7 +158,7 @@ class Bounty(Recruit):
                 return f, button
             previous = button
             time.sleep(.25)
-        raise StopRun('等待8秒仍未识别到稳定的丰饶挑战按钮，停止。')
+        raise StopRun('未识别到稳定的丰饶挑战按钮（或公告/登录奖励未关闭），停止。')
 
     def fight(self):
         f, _ = self.wait_page('battle', 'reward', seconds=45)

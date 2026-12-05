@@ -12,6 +12,17 @@ import numpy as np
 from clear_stamina import Adb, Vision, Runner, StopRun, DEFAULT_ADB, check_stop, resolve_adb
 
 
+RECRUIT_MENU = (0, 90, 180, 625)
+
+def high_tab(vision, frame):
+    return (vision.find(frame, 'recruit_high_menu', RECRUIT_MENU, .77)
+            or vision.find(frame, 'recruit_high_menu_unselected', RECRUIT_MENU, .86))
+
+def high_selected(vision, frame):
+    tab = high_tab(vision, frame)
+    return bool(tab and vision.find(frame, 'recruit_high_selected',
+                                    (135, tab[2] - 20, 53, 61), .88))
+
 def choose_draw(done, high_free, normal_free, normal_stock, high_stock):
     if done:
         return None
@@ -72,23 +83,49 @@ class Recruit(Runner):
         raise StopRun('未找到完整的忍者招募任务卡；停止，不抽取。')
 
     def open_pool(self, pool):
-        menu='recruit_high_menu' if pool=='high' else 'recruit_normal_menu'
-        for i in range(4):
-            f=self.snap()
-            if not self.vision.find(f,'recruit_title',(0,0,200,135)):
+        for _ in range(4):
+            frame = self.snap()
+            if not self.vision.find(frame, 'recruit_title', (0, 0, 200, 135)):
                 raise StopRun('招募页未确认，停止。')
-            m=self.vision.find(f,menu,(0,90,180,625),.77)
-            if m:
-                self.tap(m[1],m[2],'选择'+('高级招募' if pool=='high' else '普通招募'))
+            if pool == 'normal':
+                tab = self.vision.find(frame, 'recruit_normal_menu', RECRUIT_MENU, .77)
+                if tab:
+                    self.tap(tab[1], tab[2], '选择普通招募')
+                    time.sleep(.5)
+                    return self.snap()
+                self.swipe(80, 610, 80, 240)
+                continue
+            if high_selected(self.vision, frame):
+                return frame
+            tab = high_tab(self.vision, frame)
+            if not tab:
+                self.swipe(80, 240, 80, 610)
+                continue
+            self.tap(tab[1], tab[2], '选择高级招募')
+            end = time.monotonic() + 3
+            while time.monotonic() < end:
                 time.sleep(.5)
-                return self.snap()
-            self.swipe(80,240 if pool=='high' else 610,80,610 if pool=='high' else 240)
+                frame = self.snap()
+                if (self.vision.find(frame, 'recruit_title', (0, 0, 200, 135))
+                        and high_selected(self.vision, frame)):
+                    return frame
         raise StopRun('无法找到目标招募页，停止。')
 
     def free(self,f,pool='normal'):
         # Search only the action itself, excluding the "free after ..." countdown.
-        name='recruit_high_free' if pool=='high' else 'recruit_free'
-        return self.vision.find(f,name,(760,535,240,68),.80)
+        if pool == 'high':
+            return (self.vision.find(f, 'recruit_high_free', (635, 535, 365, 68), .80)
+                    if high_selected(self.vision, f) else None)
+        return self.vision.find(f, 'recruit_free', (760, 535, 240, 68), .80)
+
+    def cost(self, f, pool):
+        if pool == 'high':
+            # Require both the selected pool and the one-ticket icon.
+            if not high_selected(self.vision, f):
+                return None
+            return (self.vision.find(f, 'recruit_high_cost_today', (645, 535, 100, 80), .85)
+                    or self.vision.find(f, 'recruit_high_cost', (630, 530, 140, 95), .81))
+        return self.vision.find(f, 'recruit_normal_cost', (750, 520, 180, 95), .81)
 
     def pool_offer(self,pool,timeout=4):
         # A missed free label in one transition frame never proves it unavailable.
@@ -104,10 +141,13 @@ class Recruit(Runner):
             previous_free=bool(free)
             time.sleep(.2)
         # Require a positive paid-button identification before leaving this pool.
-        f=self.snap();free=self.free(f,pool)
+        f=self.snap()
+        if not self.vision.find(f,'recruit_title',(0,0,200,135)):
+            raise StopRun('招募页未确认，停止。')
+        free=self.free(f,pool)
         if free:
             raise StopRun('免费按钮尚未稳定确认；不改用其他招募。')
-        cost=self.vision.find(f,'recruit_'+pool+'_cost',(750,520,180,95),.81)
+        cost=self.cost(f,pool)
         if not cost:
             raise StopRun('无法确认'+('高级' if pool=='high' else '普通')+'招募免费/用券状态；不改用其他招募。')
         return f,None,self.stock(f)
@@ -216,7 +256,7 @@ class Recruit(Runner):
             pool='normal' if choice=='normal_ticket' else 'high'
             f=self.open_pool(pool)
             if self.stock(f) is not True:raise StopRun('券库存不明确或为空；不抽取，不购买。')
-            cost=self.vision.find(f,'recruit_'+pool+'_cost',(750,520,180,95),.81)
+            cost=self.cost(f,pool)
             if not cost:raise StopRun('未识别到消耗一张现有券的按钮，停止。')
             self.tap(cost[1],cost[2],'使用一张现有'+('普通券' if pool=='normal' else '高招券'))
             return self.finish_draw(ticket=True)

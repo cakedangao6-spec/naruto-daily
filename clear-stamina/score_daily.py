@@ -131,7 +131,8 @@ class ScoreMatch(Runner):
 
     def power(self, patch):
         hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
-        for lower in ((20, 115, 170), (18, 120, 209)):
+        # Prefer bright gold; retry dimmer strokes only if OCR stays uncertain.
+        for lower in ((20, 115, 170), (18, 120, 209), (20, 115, 150)):
             glyphs = read_glyphs(cv2.inRange(hsv, lower, (43, 255, 255)))
             if not 2 <= len(glyphs) <= 6:
                 continue

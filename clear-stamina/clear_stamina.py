@@ -293,11 +293,17 @@ class Vision:
         return None
 
     def sweep_stamina(self, frame, state):
-        # Anchor on /200, then read the complete numerator up to the colon.
         y = 111 if state == 'result' else 198
-        anchor = self.find(frame, 'sweep_counter_end', (738, y, 157, 50), .84)
-        if anchor is None:
-            return None
+        # The right-hand suffix takes priority: with 200/200 the numerator
+        # can correlate more strongly with the /200 template than the suffix.
+        for left in (820, 738):
+            anchor = self.find(frame, 'sweep_counter_end', (left, y, 895-left, 50), .84)
+            if anchor and (value := self._sweep_numerator(frame, anchor)) is not None:
+                return value
+        return None
+
+    def _sweep_numerator(self, frame, anchor):
+        # Require the slash and the complete numerator back to the colon.
         _, cx, cy = anchor
         left = cx - 107
         mask = cv2.inRange(frame[cy-12:cy+12, left:cx], (130, 130, 130), (255, 255, 255))

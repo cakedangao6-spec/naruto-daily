@@ -60,10 +60,16 @@ class Daily(Recruit):
                 print('没有已确认的剩余祈福次数，跳过；不点付费选项。', flush=True)
                 self.pray_home()
                 return
-        cost = self.find(f, 'org_copper6000', (440, 525, 260, 110), .86)
-        if not cost:
-            raise StopRun('未确认6000铜币焚香祈福按钮；停止，不选择金币祈福。')
-        self.tap(cost[1], cost[2], '用6000铜币焚香祈福一次')
+        if not self.find(f, 'org_pray_title', (0, 0, 500, 180)):
+            raise StopRun('未确认组织祈福页面，停止。')
+        offer = self.find(f, 'org_pray_super_free', (715, 525, 205, 85), .88)
+        label = '超影免费焚香祈福一次'
+        if not offer:
+            offer = self.find(f, 'org_copper6000', (440, 525, 260, 110), .86)
+            label = '用6000铜币焚香祈福一次'
+        if not offer:
+            raise StopRun('未确认超影免费或6000铜币焚香祈福按钮；停止，不选择金币祈福。')
+        self.tap(offer[1], offer[2], label)
         self.must('org_reward', (400, 100, 480, 160), timeout=12)
         self.tap(640, 525, '领取焚香祈福奖励')
         self.must('org_pray_title', (0, 0, 500, 180))
